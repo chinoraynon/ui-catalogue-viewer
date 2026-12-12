@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Catalogue Viewer</title>
+<style>
+:root{
+  --bg:#0f0f10;--panel:#161618;--card:#1c1c1f;--line:#2a2a2e;--ink:#ececee;--muted:#8d8d95;
+  --accent:#8b7bff;--accent-ink:#fff;--chip:#242428;--shade:rgba(0,0,0,.78);--heart:#ff5d7a;
+  --thumb:260px;
+}
+body.light{
+  --bg:#f5f4f1;--panel:#fbfaf8;--card:#fff;--line:#e3e1dc;--ink:#1b1b1a;--muted:#6d6b66;
+  --accent:#4b3fd1;--chip:#ecebe7;--shade:rgba(20,20,18,.72);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent)}
+input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+
+/* top bar */
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.01em;font-size:15px;margin-right:6px;white-space:nowrap}
+.brand span{color:var(--accent)}
+.tabs{display:flex;background:var(--chip);border-radius:9px;padding:3px;gap:2px}
+.tabs button{border:0;background:none;color:var(--muted);padding:6px 13px;border-radius:7px}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#q{flex:1;min-width:200px;max-width:520px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 11px;color:var(--muted)}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.spacer{flex:1}
+.iconbtn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 10px}
+label.size{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+label.size input{padding:0;width:90px;accent-color:var(--accent)}
+
+/* layout */
+.wrap{flex:1;display:flex;min-height:0}
+aside{width:250px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px 10px 40px}
+aside h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 8px 6px;font-weight:600}
+aside h3:first-child{margin-top:4px}
+.nav button{display:flex;width:100%;justify-content:space-between;align-items:center;border:0;background:none;text-align:left;padding:5px 8px;border-radius:6px;color:var(--ink)}
+.nav button:hover{background:var(--chip)}
+.nav button.on{background:var(--accent);color:var(--accent-ink)}
+.nav button small{color:var(--muted);font-variant-numeric:tabular-nums}
+.nav button.on small{color:inherit;opacity:.8}
+.nav .sub button{padding-left:22px;font-size:13px}
+#tagFilter{width:calc(100% - 16px);margin:0 8px 6px;padding:5px 8px;font-size:13px}
+main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
+.status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;color:var(--muted)}
+.status .active{display:inline-flex;align-items:center;gap:6px;background:var(--chip);color:var(--ink);border-radius:999px;padding:3px 6px 3px 11px;font-size:13px}
+.status .active button{border:0;background:none;color:var(--muted);padding:0 4px;font-size:15px;line-height:1}
+.banner{background:color-mix(in srgb,#ffb020 15%,var(--card));border:1px solid color-mix(in srgb,#ffb020 45%,var(--line));border-radius:10px;padding:10px 14px;margin-bottom:14px;display:none}
+.banner.show{display:block}
+
+/* grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--thumb),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;position:relative;transition:transform .12s ease,border-color .12s}
+.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.thumb{position:relative;aspect-ratio:4/3;background:var(--chip);overflow:hidden}
+.thumb img,.thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.thumb.missing::after{content:var(--miss,"Not extracted");position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:12px}
+.badge{position:absolute;bottom:7px;left:7px;background:var(--shade);color:#fff;font-size:11px;padding:2px 7px;border-radius:999px;z-index:2}
+.heart{position:absolute;top:7px;right:7px;z-index:2;border:0;background:var(--shade);color:#fff;width:28px;height:28px;border-radius:50%;opacity:0;transition:opacity .12s;font-size:14px;line-height:28px;padding:0}
+.card:hover .heart,.heart.on{opacity:1}
+.heart.on{color:var(--heart)}
+.meta{padding:9px 11px 11px}
+.meta .t{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--muted);text-align:center;padding:80px 20px}
+#sentinel{height:1px}
+
+/* apps */
+.apphead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.apphead h2{margin:0;font-size:20px}
+.pill{background:var(--chip);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--muted)}
+.grid.screens.mobile .thumb{aspect-ratio:9/19}
+.grid.screens.web .thumb{aspect-ratio:16/10}
+.grid.screens .thumb img{object-fit:cover;object-position:top}
+.grid.apps .thumb{aspect-ratio:4/3}
+.grid.apps .thumb img{object-fit:cover;object-position:top}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.86);display:none;z-index:50}
+.modal.show{display:flex}
+.modal .stage{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-width:0;position:relative}
+.modal .stage img,.modal .stage video{max-width:100%;max-height:100%;border-radius:8px;background:#000}
+.modal .stage .missingbig{color:#aaa;text-align:center}
+.modal .side{width:360px;flex:none;background:var(--panel);overflow:auto;padding:58px 20px 20px;border-left:1px solid var(--line)}
+.modal .side h2{font-size:18px;margin:0 0 4px;line-height:1.3}
+.modal .side .crumb{color:var(--muted);font-size:12px;margin-bottom:12px}
+.modal .side p{margin:0 0 14px;color:color-mix(in srgb,var(--ink) 85%,var(--muted))}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;font-size:13px;margin-bottom:14px}
+.kv div:nth-child(odd){color:var(--muted)}
+.kv a{word-break:break-all}
+.tagchips{display:flex;flex-wrap:wrap;gap:6px}
+.tagchips button{border:0;background:var(--chip);border-radius:999px;padding:4px 10px;font-size:12px}
+.tagchips button:hover{background:var(--accent);color:var(--accent-ink)}
+.mbtn{position:absolute;top:50%;transform:translateY(-50%);border:0;background:rgba(255,255,255,.1);color:#fff;width:44px;height:64px;border-radius:10px;font-size:26px;z-index:3}
+.mbtn:hover{background:rgba(255,255,255,.2)}
+.mbtn.prev{left:12px}.mbtn.next{right:12px}
+.close{position:absolute;top:12px;right:12px;border:0;background:rgba(255,255,255,.1);color:#fff;width:38px;height:38px;border-radius:50%;font-size:18px;z-index:4}
+.actions{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.actions button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 11px;font-size:13px}
+.actions button.on{color:var(--heart);border-color:var(--heart)}
+.vwrap{position:relative;max-width:100%;max-height:100%;display:flex}.vwrap video{max-width:100%;max-height:calc(100vh - 48px)}
+.play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:0;background:var(--accent);color:var(--accent-ink);padding:14px 22px;border-radius:999px;font-size:16px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.play:disabled{opacity:.85}
+.counter{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:#bbb;font-size:12px}
+#filters{display:none}
+#saver.on{border-color:var(--accent);color:var(--accent)}
+@media (max-width:900px){#filters{display:inline-block}aside{display:none;position:fixed;top:0;left:0;bottom:0;z-index:40;width:280px;box-shadow:0 0 40px rgba(0,0,0,.5)}body.drawer aside{display:block}.modal{flex-direction:column}.modal .side{width:auto;max-height:42%;padding-top:20px}.modal .stage{padding:56px 10px 10px}label.size{display:none}header{gap:8px}#q{min-width:140px}}
+</style>
+</head>
+<body>
+<header>
+  <button class="iconbtn" id="filters" title="Show filters">☰ Filters</button>
+  <div class="brand">UI <span>Catalogue</span></div>
+  <div class="tabs" id="tabs">
+    <button data-tab="designs" class="on">Designs</button>
+    <button data-tab="apps">Apps</button>
+    <button data-tab="saved">Saved</button>
+  </div>
+  <input id="q" type="search" placeholder="Search titles, descriptions, tags, creators…  ( / )">
+  <div class="seg" id="typeSeg">
+    <button data-v="all" class="on">All</button><button data-v="video">Video</button><button data-v="image">Image</button>
+  </div>
+  <select id="sort">
+    <option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option><option value="rand">Shuffle</option>
+  </select>
+  <div class="spacer"></div>
+  <label class="size">Size <input id="size" type="range" min="160" max="460" step="20" value="260"></label>
+  <button class="iconbtn" id="saver" title="Data saver: videos only load when you press play">Data saver: On</button>
+  <button class="iconbtn" id="theme" title="Toggle light/dark">Light / Dark</button>
+</header>
+<div class="wrap">
+  <aside id="aside"></aside>
+  <main id="main">
+    <div class="banner" id="banner"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<div class="modal" id="modal">
+  <div class="stage" id="stage"></div>
+  <div class="side" id="side"></div>
+  <button class="close" id="mclose" title="Close (Esc)">✕</button>
+</div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+if (!window.CATALOG) {
+  document.getElementById("view").innerHTML = '<div class="empty">Couldn\'t load <code>data.js</code>.</div>';
+  throw new Error("no data");
+}
+const C = window.CATALOG;
+const MEDIA = "https://raw.githubusercontent.com/Danil0v3s/ui-catalogue/main/"; // media loads from the original repository
+const ONLINE = MEDIA !== "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("uicat." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("uicat." + k, JSON.stringify(v)); } catch {} }
+};
+
+// ---------- data ----------
+const D = C.designs.map((r, i) => {
+  const d = { i, id: r[0], title: r[1], desc: r[2], section: C.sections[r[3]], cat: r[4], video: !!r[5],
+    creator: r[6], creatorUrl: r[7], source: r[8], tags: r[9].map(t => C.tags[t]), date: r[10],
+    file: r[11], poster: r[12], w: r[13], h: r[14], dur: r[15] };
+  d.dir = MEDIA + "media/designs/" + d.id + "/";
+  d.thumb = d.poster ? d.dir + d.poster : (d.video ? "" : d.dir + d.file);
+  d.hay = (d.title + " " + d.desc + " " + d.creator + " " + d.cat + " " + d.section + " " + d.tags.join(" ")).toLowerCase();
+  return d;
+});
+const APPS = C.apps.map(r => ({ id: r[0], name: r[1], platform: r[2], count: r[3], topics: r[4], first: r[5], bundle: r[6] }));
+const appDir = id => MEDIA + "media/apps/" + id + "/";
+const sectionTree = {};
+for (const d of D) {
+  const s = sectionTree[d.section] ||= { n: 0, cats: {} };
+  s.n++; if (d.cat) s.cats[d.cat] = (s.cats[d.cat] || 0) + 1;
+}
+const tagCount = {};
+for (const d of D) for (const t of d.tags) tagCount[t] = (tagCount[t] || 0) + 1;
+const tagList = Object.keys(tagCount).sort((a, b) => tagCount[b] - tagCount[a]);
+
+// ---------- state ----------
+const S = { tab: "designs", q: "", type: "all", sort: "new", section: "", cat: "", tags: [], platform: "", app: null, appQ: "" };
+let saved = new Set(store.get("saved", []));
+let list = [], shown = 0, seed = Math.random();
+const PAGE = 90;
+let missing = 0;
+const touch = matchMedia("(hover: none)").matches;
+let saver = store.get("saver", true);
+function drawSaver(){ const b=$("#saver"); b.textContent="Data saver: "+(saver?"On":"Off"); b.classList.toggle("on",saver); }
+
+// ---------- sidebar ----------
+function renderAside() {
+  const a = $("#aside");
+  if (S.tab === "apps") {
+    const plat = { "": APPS.length, mobile: 0, web: 0 };
+    for (const x of APPS) plat[x.platform] = (plat[x.platform] || 0) + 1;
+    a.innerHTML = '<h3>Platform</h3><div class="nav">' +
+      [["", "All apps"], ["mobile", "Mobile"], ["web", "Web"]].map(([v, l]) =>
+        `<button data-plat="${v}" class="${S.platform === v ? "on" : ""}">${l}<small>${plat[v] || 0}</small></button>`).join("") + "</div>";
+    a.querySelectorAll("[data-plat]").forEach(b => b.onclick = () => { S.platform = b.dataset.plat; S.app = null; renderAside(); render(); });
+    return;
+  }
+  let h = '<h3>Sections</h3><div class="nav">' +
+    `<button data-sec="" class="${!S.section ? "on" : ""}">Everything<small>${D.length}</small></button>`;
+  for (const [sec, v] of Object.entries(sectionTree).sort((a, b) => b[1].n - a[1].n)) {
+    h += `<button data-sec="${esc(sec)}" class="${S.section === sec && !S.cat ? "on" : ""}">${esc(sec)}<small>${v.n}</small></button>`;
+    if (S.section === sec) {
+      h += '<div class="sub">' + Object.entries(v.cats).sort((a, b) => b[1] - a[1]).map(([c, n]) =>
+        `<button data-sec="${esc(sec)}" data-cat="${esc(c)}" class="${S.cat === c ? "on" : ""}">${esc(c)}<small>${n}</small></button>`).join("") + "</div>";
+    }
+  }
+  h += '</div><h3>Tags</h3><input id="tagFilter" placeholder="Find a tag…"><div class="nav" id="tagNav"></div>';
+  a.innerHTML = h;
+  a.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
+    const sec = b.dataset.sec, cat = b.dataset.cat || "";
+    if (!cat && S.section === sec && !S.cat && sec) { S.section = ""; } else { S.section = sec; }
+    S.cat = cat; renderAside(); render();
+  });
+  const tf = $("#tagFilter");
+  const drawTags = () => {
+    const f = tf.value.trim().toLowerCase();
+    const items = (f ? tagList.filter(t => t.toLowerCase().includes(f)) : tagList).slice(0, f ? 80 : 40);
+    $("#tagNav").innerHTML = items.map(t =>
+      `<button data-tag="${esc(t)}" class="${S.tags.includes(t) ? "on" : ""}">${esc(t)}<small>${tagCount[t]}</small></button>`).join("");
+    $("#tagNav").querySelectorAll("[data-tag]").forEach(b => b.onclick = () => toggleTag(b.dataset.tag));
+  };
+  tf.oninput = drawTags; drawTags();
+}
+function toggleTag(t) {
+  S.tags = S.tags.includes(t) ? S.tags.filter(x => x !== t) : [...S.tags, t];
+  if (S.tab === "apps") setTab("designs"); else { renderAside(); render(); }
+}
+
+// ---------- designs ----------
+function filterDesigns() {
+  const words = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  let r = D.filter(d =>
+    (S.tab !== "saved" || saved.has(d.id)) &&
+    (!S.section || d.section === S.section) &&
+    (!S.cat || d.cat === S.cat) &&
+    (S.type === "all" || (S.type === "video") === d.video) &&
+    S.tags.every(t => d.tags.includes(t)) &&
+    words.every(w => d.hay.includes(w)));
+  if (S.sort === "old") r = r.slice().reverse();
+  else if (S.sort === "az") r = r.slice().sort((a, b) => a.title.localeCompare(b.title));
+  else if (S.sort === "rand") { const h = x => { let v = Math.sin(x.i * 9301 + seed * 49297) * 233280; return v - Math.floor(v); }; r = r.slice().sort((a, b) => h(a) - h(b)); }
+  return r;
+}
+function statusBar(n, what) {
+  const chips = [];
+  if (S.section) chips.push([S.cat ? S.section + " › " + S.cat : S.section, "sec"]);
+  for (const t of S.tags) chips.push([t, "tag:" + t]);
+  if (S.q) chips.push(['"' + S.q + '"', "q"]);
+  return `<div class="status"><span>${n.toLocaleString()} ${what}</span>` +
+    chips.map(([l, k]) => `<span class="active">${esc(l)}<button data-clear="${esc(k)}" title="Remove">×</button></span>`).join("") +
+    (chips.length > 1 ? '<button class="iconbtn" data-clear="all" style="padding:3px 9px;font-size:12px">Clear all</button>' : "") + "</div>";
+}
+function bindClears() {
+  document.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
+    const k = b.dataset.clear;
+    if (k === "sec" || k === "all") { S.section = ""; S.cat = ""; }
+    if (k === "q" || k === "all") { S.q = ""; $("#q").value = ""; }
+    if (k.startsWith("tag:")) S.tags = S.tags.filter(t => t !== k.slice(4));
+    if (k === "all") S.tags = [];
+    renderAside(); render();
+  });
+}
+function renderDesigns() {
+  list = filterDesigns(); shown = 0;
+  const v = $("#view");
+  v.innerHTML = statusBar(list.length, S.tab === "saved" ? "saved designs" : "designs") +
+    (list.length ? '<div class="grid" id="grid"></div><div id="sentinel"></div>'
+      : `<div class="empty">${S.tab === "saved" ? "Nothing saved yet. Hover a design and tap ♥ to keep it here." : "No designs match. Try fewer filters."}</div>`);
+  bindClears();
+  $("#main").scrollTop = 0;
+  if (list.length) { more(); observe(); }
+}
+function cardHTML(d) {
+  return `<div class="card" data-i="${d.i}">
+    <div class="thumb">${d.thumb ? `<img loading="lazy" src="${esc(d.thumb)}" alt="">` : ""}
+      ${d.video ? `<span class="badge">▶ ${d.dur ? Math.round(d.dur) + "s" : "video"}</span>` : ""}
+      <button class="heart ${saved.has(d.id) ? "on" : ""}" title="Save">♥</button></div>
+    <div class="meta"><div class="t" title="${esc(d.title)}">${esc(d.title)}</div>
+      <div class="s">${esc(d.cat || d.section)}${d.creator ? " · " + esc(d.creator) : ""}</div></div></div>`;
+}
+function more() {
+  const g = $("#grid"); if (!g) return;
+  const chunk = list.slice(shown, shown + PAGE);
+  g.insertAdjacentHTML("beforeend", chunk.map(cardHTML).join(""));
+  shown += chunk.length;
+  wireCards(g);
+}
+let io;
+function observe() {
+  io?.disconnect();
+  io = new IntersectionObserver(e => { if (e[0].isIntersecting && shown < list.length) more(); }, { root: $("#main"), rootMargin: "1200px" });
+  io.observe($("#sentinel"));
+}
+function wireCards(g) {
+  g.querySelectorAll(".card:not([data-w])").forEach(c => {
+    c.dataset.w = 1;
+    const d = D[+c.dataset.i], th = c.querySelector(".thumb"), img = th.querySelector("img");
+    if (img) img.onerror = () => { img.remove(); th.classList.add("missing"); noteMissing(); };
+    else th.classList.add("missing");
+    c.querySelector(".heart").onclick = e => { e.stopPropagation(); toggleSave(d.id, e.currentTarget); };
+    c.onclick = () => openDesign(list.indexOf(d));
+    if (d.video && !touch) {
+      let vid, t;
+      c.onmouseenter = () => { if (saver) return; t = setTimeout(() => {
+        vid = document.createElement("video");
+        Object.assign(vid, { src: d.dir + d.file, muted: true, loop: true, autoplay: true, playsInline: true });
+        vid.onerror = () => vid.remove();
+        th.insertBefore(vid, th.querySelector(".badge"));
+      }, 250); };
+      c.onmouseleave = () => { clearTimeout(t); if (vid) { vid.pause(); vid.removeAttribute("src"); vid.remove(); vid = null; } };
+    }
+  });
+}
+function noteMissing() {
+  if (++missing !== 3) return;
+  $("#banner").innerHTML = ONLINE
+    ? "<b>Some images couldn't be loaded.</b> They come from the original ui-catalogue repository on GitHub. Check your connection; if the original repository has been removed, the pictures won't load anymore."
+    : "<b>Some media files aren't on your computer.</b> The catalogue data is all here, but the images and videos for those items haven't been extracted from the zip yet. Extract the full <code>media</code> folder next to this file and they'll appear.";
+  $("#banner").classList.add("show");
+}
+function toggleSave(id, btn) {
+  saved.has(id) ? saved.delete(id) : saved.add(id);
+  store.set("saved", [...saved]);
+  if (btn) btn.classList.toggle("on", saved.has(id));
+}
+
+// ---------- design modal ----------
+let mIdx = -1, mMode = "design", mScreens = null, mApp = null;
+function openDesign(i) { mMode = "design"; mIdx = i; showModal(); }
+function showModal() {
+  vAbort?.abort();
+  const stage = $("#stage"), side = $("#side");
+  stage.querySelectorAll("video").forEach(v => v.src.startsWith("blob:") && URL.revokeObjectURL(v.src));
+  stage.querySelectorAll("video").forEach(v => v.pause());
+  const n = mMode === "design" ? list.length : mScreens.length;
+  const nav = `<button class="mbtn prev" id="mprev" title="Previous (←)">‹</button><button class="mbtn next" id="mnext" title="Next (→)">›</button><div class="counter">${mIdx + 1} / ${n}</div>`;
+  if (mMode === "design") {
+    const d = list[mIdx];
+    const src = d.dir + d.file;
+    stage.innerHTML = (d.video
+      ? `<div class="vwrap"><video ${d.poster ? `poster="${esc(d.dir + d.poster)}"` : ""} muted loop playsinline></video><button class="play" id="play">▶ Play video${d.dur ? " · " + Math.round(d.dur) + "s" : ""}</button></div>`
+      : `<img src="${esc(src)}" alt="">`) + nav;
+    const m = stage.querySelector("img,video");
+    const gone = () => { const w = stage.querySelector(".vwrap") || m; w.outerHTML = `<div class="missingbig">${ONLINE ? "This file couldn't be loaded." : "This file isn't on your computer yet.<br><small>Extract the full media folder from the zip.</small>"}</div>`; };
+    if (!d.video) m.onerror = gone;
+    else {
+      const go = () => playVideo(m, src, d.file.endsWith(".webm") ? "video/webm" : "video/mp4", $("#play"), gone);
+      $("#play").onclick = go;
+      if (!saver) go();
+    }
+    side.innerHTML = `<h2>${esc(d.title)}</h2>
+      <div class="crumb">${esc(d.section)}${d.cat ? " › " + esc(d.cat) : ""}</div>
+      <div class="actions"><button id="msave" class="${saved.has(d.id) ? "on" : ""}">♥ ${saved.has(d.id) ? "Saved" : "Save"}</button>
+        <button id="mcopy">Copy title</button></div>
+      ${d.desc ? `<p>${esc(d.desc)}</p>` : ""}
+      <div class="kv">
+        ${d.creator ? `<div>Creator</div><div>${d.creatorUrl ? `<a href="${esc(d.creatorUrl)}" target="_blank" rel="noopener">${esc(d.creator)}</a>` : esc(d.creator)}</div>` : ""}
+        ${d.source ? `<div>Original</div><div><a href="${esc(d.source)}" target="_blank" rel="noopener">View original post</a></div>` : ""}
+        <div>Type</div><div>${d.video ? "Video" + (d.dur ? " · " + d.dur + "s" : "") : "Image"}${d.w ? " · " + d.w + "×" + d.h : ""}</div>
+        ${d.date ? `<div>Added</div><div>${esc(d.date)}</div>` : ""}
+        ${ONLINE ? "" : `<div>Folder</div><div style="font-family:monospace;font-size:11px;word-break:break-all">${esc(d.dir)}</div>`}
+      </div>
+      <div class="tagchips">${d.tags.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+    $("#msave").onclick = e => { toggleSave(d.id); e.currentTarget.classList.toggle("on", saved.has(d.id)); e.currentTarget.textContent = "♥ " + (saved.has(d.id) ? "Saved" : "Save"); syncHearts(); };
+    $("#mcopy").onclick = e => { navigator.clipboard?.writeText(d.title); e.currentTarget.textContent = "Copied"; };
+    side.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { closeModal(); S.tags = [b.dataset.t]; S.section = ""; S.cat = ""; S.q = ""; $("#q").value = ""; if (S.tab !== "designs") setTab("designs"); else { renderAside(); render(); } });
+  } else {
+    const [file, cap] = mScreens[mIdx];
+    stage.innerHTML = `<img src="${esc(appDir(mApp.id) + file)}" alt="">` + nav;
+    const m = stage.querySelector("img");
+    m.onerror = () => { m.outerHTML = '<div class="missingbig">This screen isn\'t on your computer yet.</div>'; };
+    side.innerHTML = `<h2>${esc(mApp.name)}</h2><div class="crumb">${mApp.platform === "web" ? "Web" : "Mobile"} app · screen ${mIdx + 1} of ${mScreens.length}</div><p>${esc(cap)}</p>`;
+  }
+  $("#mprev").onclick = () => step(-1); $("#mnext").onclick = () => step(1);
+  $("#modal").classList.add("show");
+}
+let vAbort = null;
+async function playVideo(v, src, type, btn, gone) {
+  btn.textContent = "Loading…"; btn.disabled = true;
+  vAbort?.abort(); vAbort = new AbortController();
+  try {
+    const r = await fetch(src, { signal: vAbort.signal });
+    if (!r.ok) throw 0;
+    const blob = new Blob([await r.arrayBuffer()], { type });
+    if (!v.isConnected) return;
+    v.src = URL.createObjectURL(blob); v.controls = true;
+    btn.remove(); await v.play().catch(() => {});
+  } catch (e) { if (e?.name !== "AbortError" && v.isConnected) gone(); }
+}
+function step(k) { const n = mMode === "design" ? list.length : mScreens.length; mIdx = (mIdx + k + n) % n; showModal(); }
+function closeModal() { vAbort?.abort(); $("#stage").querySelectorAll("video").forEach(v => v.pause()); $("#stage").innerHTML = ""; $("#modal").classList.remove("show"); }
+function syncHearts() { document.querySelectorAll(".card[data-i]").forEach(c => c.querySelector(".heart")?.classList.toggle("on", saved.has(D[+c.dataset.i].id))); }
+$("#mclose").onclick = closeModal;
+$("#filters").onclick = e => { e.stopPropagation(); document.body.classList.toggle("drawer"); };
+$("#main").addEventListener("click", () => document.body.classList.remove("drawer"));
+$("#aside").addEventListener("click", e => { if (e.target.closest("[data-sec],[data-plat]") && innerWidth <= 900) document.body.classList.remove("drawer"); });
+$("#saver").onclick = () => { saver = !saver; store.set("saver", saver); drawSaver(); };
+$("#modal").onclick = e => { if (e.target.id === "modal" || e.target.id === "stage") closeModal(); };
+
+// ---------- apps ----------
+const appCache = {};
+window.CATALOG_APP = (id, screens) => { appCache[id] = screens; };
+const bundleLoads = {};
+function loadApp(id) {
+  if (appCache[id]) return Promise.resolve(appCache[id]);
+  const b = APPS.find(a => a.id === id).bundle;
+  bundleLoads[b] ||= new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "bundle-" + b + ".js";
+    s.onload = res; s.onerror = () => { delete bundleLoads[b]; rej(); };
+    document.head.appendChild(s);
+  });
+  return bundleLoads[b].then(() => appCache[id]);
+}
+function renderApps() {
+  const v = $("#view");
+  if (S.app) return renderApp();
+  const words = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const r = APPS.filter(a => (!S.platform || a.platform === S.platform) &&
+    words.every(w => (a.name + " " + a.topics.join(" ") + " " + a.platform).toLowerCase().includes(w)));
+  v.innerHTML = `<div class="status"><span>${r.length} apps · ${r.reduce((s, a) => s + a.count, 0).toLocaleString()} screens</span></div>` +
+    (r.length ? '<div class="grid apps" id="grid">' + r.map(a => `<div class="card" data-app="${a.id}">
+      <div class="thumb">${a.first ? `<img loading="lazy" src="${esc(appDir(a.id) + a.first)}" alt="">` : ""}</div>
+      <div class="meta"><div class="t">${esc(a.name)}</div><div class="s">${a.platform === "web" ? "Web" : "Mobile"} · ${a.count} screens${a.topics.length ? " · " + esc(a.topics.slice(0, 2).join(", ")) : ""}</div></div></div>`).join("") + "</div>"
+      : '<div class="empty">No apps match.</div>');
+  v.querySelectorAll("[data-app]").forEach(c => {
+    const img = c.querySelector("img"), th = c.querySelector(".thumb");
+    if (img) img.onerror = () => { img.remove(); th.classList.add("missing"); noteMissing(); };
+    c.onclick = () => { S.app = APPS.find(a => a.id === c.dataset.app); S.appQ = ""; history.pushState({ app: S.app.id }, ""); render(); };
+  });
+}
+async function renderApp() {
+  const a = S.app, v = $("#view");
+  v.innerHTML = '<div class="empty">Loading screens…</div>';
+  let screens;
+  try { screens = await loadApp(a.id); } catch { v.innerHTML = '<div class="empty">Couldn\'t load this app\'s screen list.</div>'; return; }
+  if (S.app !== a) return;
+  v.innerHTML = `<div class="apphead"><button class="iconbtn" id="back">← All apps</button><h2>${esc(a.name)}</h2>
+      <span class="pill">${a.platform === "web" ? "Web" : "Mobile"}</span><span class="pill">${screens.length} screens</span>
+      <input id="appQ" type="search" placeholder="Search screen captions (e.g. checkout, login)…" style="flex:1;max-width:380px" value="${esc(S.appQ)}"></div>
+    <div id="scount" class="status"></div><div class="grid screens ${a.platform === "web" ? "web" : "mobile"}" id="grid"></div><div id="sentinel"></div>`;
+  $("#back").onclick = () => history.back();
+  const draw = () => {
+    const words = S.appQ.toLowerCase().split(/\s+/).filter(Boolean);
+    const idxs = screens.map((s, i) => i).filter(i => words.every(w => screens[i][1].toLowerCase().includes(w)));
+    $("#scount").innerHTML = `<span>${idxs.length} of ${screens.length} screens</span>`;
+    const g = $("#grid"); g.innerHTML = ""; let n = 0;
+    const page = () => {
+      const part = idxs.slice(n, n + 120); n += part.length;
+      g.insertAdjacentHTML("beforeend", part.map(i => `<div class="card" data-s="${i}"><div class="thumb"><img loading="lazy" src="${esc(appDir(a.id) + screens[i][0])}" alt=""></div>
+        <div class="meta"><div class="s" title="${esc(screens[i][1])}">${i + 1}. ${esc(screens[i][1])}</div></div></div>`).join(""));
+      g.querySelectorAll(".card:not([data-w])").forEach(c => {
+        c.dataset.w = 1;
+        const img = c.querySelector("img"), th = c.querySelector(".thumb");
+        img.onerror = () => { img.remove(); th.classList.add("missing"); noteMissing(); };
+        c.onclick = () => { mMode = "screen"; mApp = a; mScreens = idxs.map(i => screens[i]); mIdx = idxs.indexOf(+c.dataset.s); showModal(); };
+      });
+    };
+    page();
+    io?.disconnect();
+    io = new IntersectionObserver(e => { if (e[0].isIntersecting && n < idxs.length) page(); }, { root: $("#main"), rootMargin: "1200px" });
+    io.observe($("#sentinel"));
+  };
+  let t; $("#appQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { S.appQ = e.target.value; draw(); }, 150); };
+  draw();
+  $("#main").scrollTop = 0;
+}
+window.onpopstate = () => { if (S.app) { S.app = null; render(); } };
+
+// ---------- top-level ----------
+function render() {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
+  const apps = S.tab === "apps";
+  $("#typeSeg").style.display = $("#sort").style.display = apps ? "none" : "";
+  $("#q").placeholder = apps ? "Search apps by name or topic…" : "Search titles, descriptions, tags, creators…  ( / )";
+  apps ? renderApps() : renderDesigns();
+  store.set("view", { tab: S.tab, type: S.type, sort: S.sort, size: $("#size").value });
+}
+const tabQ = {};
+function setTab(t) { tabQ[S.tab] = S.q; S.tab = t; S.q = tabQ[t] || ""; $("#q").value = S.q; S.app = null; renderAside(); render(); }
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+let qt; $("#q").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); if (S.tab === "apps") S.app = null; render(); }, 160); };
+document.querySelectorAll("#typeSeg button").forEach(b => b.onclick = () => {
+  S.type = b.dataset.v; document.querySelectorAll("#typeSeg button").forEach(x => x.classList.toggle("on", x === b)); render(); });
+$("#sort").onchange = e => { S.sort = e.target.value; seed = Math.random(); render(); };
+$("#size").oninput = e => { document.documentElement.style.setProperty("--thumb", e.target.value + "px"); };
+$("#size").onchange = () => store.set("view", { tab: S.tab, type: S.type, sort: S.sort, size: $("#size").value });
+$("#theme").onclick = () => { document.body.classList.toggle("light"); store.set("light", document.body.classList.contains("light")); };
+document.addEventListener("keydown", e => {
+  if ($("#modal").classList.contains("show")) {
+    if (e.key === "Escape") closeModal();
+    else if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    return;
+  }
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#q").focus(); }
+});
+
+// restore preferences
+if (store.get("light", false)) document.body.classList.add("light");
+const pv = store.get("view", null);
+if (pv) {
+  S.tab = pv.tab === "apps" || pv.tab === "saved" ? pv.tab : "designs";
+  S.type = pv.type || "all"; S.sort = pv.sort === "rand" ? "new" : (pv.sort || "new");
+  $("#sort").value = S.sort;
+  document.querySelectorAll("#typeSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === S.type));
+  if (pv.size) { $("#size").value = pv.size; document.documentElement.style.setProperty("--thumb", pv.size + "px"); }
+}
+drawSaver();
+if (ONLINE) document.documentElement.style.setProperty("--miss", '"Could not load"');
+renderAside(); render();
+</script>
+</body>
+</html>
