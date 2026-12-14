@@ -65,6 +65,8 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
 .thumb img,.thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .thumb.missing::after{content:var(--miss,"Not extracted");position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:12px}
 .badge{position:absolute;bottom:7px;left:7px;background:var(--shade);color:#fff;font-size:11px;padding:2px 7px;border-radius:999px;z-index:2}
+.star{position:absolute;top:7px;left:7px;z-index:2;background:var(--shade);color:#ddd;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.star.s5{background:#f0b429;color:#231800}.star.s4{background:#3fb36b;color:#fff}.star.s2,.star.s1{opacity:.75}
 .heart{position:absolute;top:7px;right:7px;z-index:2;border:0;background:var(--shade);color:#fff;width:28px;height:28px;border-radius:50%;opacity:0;transition:opacity .12s;font-size:14px;line-height:28px;padding:0}
 .card:hover .heart,.heart.on{opacity:1}
 .heart.on{color:var(--heart)}
@@ -130,7 +132,7 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
     <button data-v="all" class="on">All</button><button data-v="video">Video</button><button data-v="image">Image</button>
   </div>
   <select id="sort">
-    <option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option><option value="rand">Shuffle</option>
+    <option value="best">Best picks</option><option value="modern">Most modern</option><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option><option value="rand">Shuffle</option>
   </select>
   <div class="spacer"></div>
   <label class="size">Size <input id="size" type="range" min="160" max="460" step="20" value="260"></label>
@@ -151,6 +153,7 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
 </div>
 
 <script src="data.js"></script>
+<script src="extra.js"></script>
 <script>
 "use strict";
 if (!window.CATALOG) {
@@ -174,9 +177,18 @@ const D = C.designs.map((r, i) => {
     file: r[11], poster: r[12], w: r[13], h: r[14], dur: r[15] };
   d.dir = MEDIA + "media/designs/" + d.id + "/";
   d.thumb = d.poster ? d.dir + d.poster : (d.video ? "" : d.dir + d.file);
-  d.hay = (d.title + " " + d.desc + " " + d.creator + " " + d.cat + " " + d.section + " " + d.tags.join(" ")).toLowerCase();
+  const X = window.CATALOG_EXTRA;
+  d.uses = X ? X.u[i].map(k => X.uses[k]) : [];
+  d.styles = X ? X.s[i].map(k => X.styles[k]) : [];
+  const q = X && X.q[i];
+  if (q) { d.score = q[0]; d.modern = q[1]; d.why = q[2]; }
+  d.hay = (d.title + " " + d.desc + " " + d.creator + " " + d.cat + " " + d.section + " " + d.tags.join(" ") + " " + d.uses.join(" ") + " " + d.styles.join(" ")).toLowerCase();
   return d;
 });
+const EX = window.CATALOG_EXTRA || { uses: [], styles: [] };
+const useCount = {}, styleCount = {};
+for (const d of D) { for (const u of d.uses) useCount[u] = (useCount[u] || 0) + 1; for (const s of d.styles) styleCount[s] = (styleCount[s] || 0) + 1; }
+const RATED = D.filter(d => d.score).length;
 const APPS = C.apps.map(r => ({ id: r[0], name: r[1], platform: r[2], count: r[3], topics: r[4], first: r[5], bundle: r[6] }));
 const appDir = id => MEDIA + "media/apps/" + id + "/";
 const sectionTree = {};
@@ -189,7 +201,7 @@ for (const d of D) for (const t of d.tags) tagCount[t] = (tagCount[t] || 0) + 1;
 const tagList = Object.keys(tagCount).sort((a, b) => tagCount[b] - tagCount[a]);
 
 // ---------- state ----------
-const S = { tab: "designs", q: "", type: "all", sort: "new", section: "", cat: "", tags: [], platform: "", app: null, appQ: "" };
+const S = { tab: "designs", q: "", type: "all", sort: "new", section: "", cat: "", tags: [], platform: "", app: null, appQ: "", use: "", style: "", best: false };
 let saved = new Set(store.get("saved", []));
 let list = [], shown = 0, seed = Math.random();
 const PAGE = 90;
@@ -210,7 +222,13 @@ function renderAside() {
     a.querySelectorAll("[data-plat]").forEach(b => b.onclick = () => { S.platform = b.dataset.plat; S.app = null; renderAside(); render(); });
     return;
   }
-  let h = '<h3>Sections</h3><div class="nav">' +
+  let h = "";
+  if (EX.uses.length) {
+    h += `<h3>Use for</h3><div class="nav">` + EX.uses.map(u => `<button data-use="${esc(u)}" class="${S.use === u ? "on" : ""}">${esc(u)}<small>${useCount[u] || 0}</small></button>`).join("") + "</div>";
+    h += `<h3>Style</h3><div class="nav">` + EX.styles.map(s => `<button data-style="${esc(s)}" class="${S.style === s ? "on" : ""}">${esc(s)}<small>${styleCount[s] || 0}</small></button>`).join("") + "</div>";
+    if (RATED) h += `<h3>Quality</h3><div class="nav"><button data-best="1" class="${S.best ? "on" : ""}" title="Craft score 4 or 5 from Claude's review of the poster image">★ Best picks only<small>${D.filter(d => d.score >= 4).length}</small></button></div><p style="color:var(--muted);font-size:11px;margin:4px 8px 0">${RATED.toLocaleString()} of ${D.length.toLocaleString()} designs reviewed so far.</p>`;
+  }
+  h += '<h3>Sections</h3><div class="nav">' +
     `<button data-sec="" class="${!S.section ? "on" : ""}">Everything<small>${D.length}</small></button>`;
   for (const [sec, v] of Object.entries(sectionTree).sort((a, b) => b[1].n - a[1].n)) {
     h += `<button data-sec="${esc(sec)}" class="${S.section === sec && !S.cat ? "on" : ""}">${esc(sec)}<small>${v.n}</small></button>`;
@@ -221,6 +239,9 @@ function renderAside() {
   }
   h += '</div><h3>Tags</h3><input id="tagFilter" placeholder="Find a tag…"><div class="nav" id="tagNav"></div>';
   a.innerHTML = h;
+  a.querySelectorAll("[data-use]").forEach(b => b.onclick = () => { S.use = S.use === b.dataset.use ? "" : b.dataset.use; renderAside(); render(); });
+  a.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { S.style = S.style === b.dataset.style ? "" : b.dataset.style; renderAside(); render(); });
+  a.querySelectorAll("[data-best]").forEach(b => b.onclick = () => { S.best = !S.best; renderAside(); render(); });
   a.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
     const sec = b.dataset.sec, cat = b.dataset.cat || "";
     if (!cat && S.section === sec && !S.cat && sec) { S.section = ""; } else { S.section = sec; }
@@ -250,14 +271,20 @@ function filterDesigns() {
     (!S.cat || d.cat === S.cat) &&
     (S.type === "all" || (S.type === "video") === d.video) &&
     S.tags.every(t => d.tags.includes(t)) &&
+    (!S.use || d.uses.includes(S.use)) && (!S.style || d.styles.includes(S.style)) && (!S.best || d.score >= 4) &&
     words.every(w => d.hay.includes(w)));
-  if (S.sort === "old") r = r.slice().reverse();
+  if (S.sort === "best") r = r.slice().sort((a, b) => (b.score || 0) - (a.score || 0) || (b.modern || 0) - (a.modern || 0) || a.i - b.i);
+  else if (S.sort === "modern") r = r.slice().sort((a, b) => (b.modern || 0) - (a.modern || 0) || (b.score || 0) - (a.score || 0) || a.i - b.i);
+  else if (S.sort === "old") r = r.slice().reverse();
   else if (S.sort === "az") r = r.slice().sort((a, b) => a.title.localeCompare(b.title));
   else if (S.sort === "rand") { const h = x => { let v = Math.sin(x.i * 9301 + seed * 49297) * 233280; return v - Math.floor(v); }; r = r.slice().sort((a, b) => h(a) - h(b)); }
   return r;
 }
 function statusBar(n, what) {
   const chips = [];
+  if (S.use) chips.push(["Use for: " + S.use, "use"]);
+  if (S.style) chips.push(["Style: " + S.style, "style"]);
+  if (S.best) chips.push(["★ Best picks", "best"]);
   if (S.section) chips.push([S.cat ? S.section + " › " + S.cat : S.section, "sec"]);
   for (const t of S.tags) chips.push([t, "tag:" + t]);
   if (S.q) chips.push(['"' + S.q + '"', "q"]);
@@ -269,6 +296,9 @@ function bindClears() {
   document.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
     const k = b.dataset.clear;
     if (k === "sec" || k === "all") { S.section = ""; S.cat = ""; }
+    if (k === "use" || k === "all") S.use = "";
+    if (k === "style" || k === "all") S.style = "";
+    if (k === "best" || k === "all") S.best = false;
     if (k === "q" || k === "all") { S.q = ""; $("#q").value = ""; }
     if (k.startsWith("tag:")) S.tags = S.tags.filter(t => t !== k.slice(4));
     if (k === "all") S.tags = [];
@@ -289,6 +319,7 @@ function cardHTML(d) {
   return `<div class="card" data-i="${d.i}">
     <div class="thumb">${d.thumb ? `<img loading="lazy" src="${esc(d.thumb)}" alt="">` : ""}
       ${d.video ? `<span class="badge">▶ ${d.dur ? Math.round(d.dur) + "s" : "video"}</span>` : ""}
+      ${d.score ? `<span class="star s${d.score}" title="Craft ${d.score}/5 · modern ${d.modern}/5${d.why ? " — " + esc(d.why) : ""}">★ ${d.score}</span>` : ""}
       <button class="heart ${saved.has(d.id) ? "on" : ""}" title="Save">♥</button></div>
     <div class="meta"><div class="t" title="${esc(d.title)}">${esc(d.title)}</div>
       <div class="s">${esc(d.cat || d.section)}${d.creator ? " · " + esc(d.creator) : ""}</div></div></div>`;
@@ -371,6 +402,9 @@ function showModal() {
       <div class="kv">
         ${d.creator ? `<div>Creator</div><div>${d.creatorUrl ? `<a href="${esc(d.creatorUrl)}" target="_blank" rel="noopener">${esc(d.creator)}</a>` : esc(d.creator)}</div>` : ""}
         ${d.source ? `<div>Original</div><div><a href="${esc(d.source)}" target="_blank" rel="noopener">View original post</a></div>` : ""}
+        ${d.score ? `<div>Quality</div><div><b>★ ${d.score}/5</b> craft · ${d.modern}/5 modern${d.why ? `<br><span style="color:var(--muted)">${esc(d.why)}</span>` : ""}</div>` : ""}
+        ${d.uses.length ? `<div>Use for</div><div>${d.uses.map(esc).join(", ")}</div>` : ""}
+        ${d.styles.length ? `<div>Style</div><div>${d.styles.map(esc).join(", ")}</div>` : ""}
         <div>Type</div><div>${d.video ? "Video" + (d.dur ? " · " + d.dur + "s" : "") : "Image"}${d.w ? " · " + d.w + "×" + d.h : ""}</div>
         ${d.date ? `<div>Added</div><div>${esc(d.date)}</div>` : ""}
         ${ONLINE ? "" : `<div>Folder</div><div style="font-family:monospace;font-size:11px;word-break:break-all">${esc(d.dir)}</div>`}
@@ -521,6 +555,7 @@ if (pv) {
   document.querySelectorAll("#typeSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === S.type));
   if (pv.size) { $("#size").value = pv.size; document.documentElement.style.setProperty("--thumb", pv.size + "px"); }
 }
+$("#sort").value = S.sort;
 drawSaver();
 if (ONLINE) document.documentElement.style.setProperty("--miss", '"Could not load"');
 renderAside(); render();
