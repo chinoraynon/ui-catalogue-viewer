@@ -69,6 +69,8 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
 .star.s5{background:#f0b429;color:#231800}.star.s4{background:#3fb36b;color:#fff}.star.s2,.star.s1{opacity:.75}
 .heart{position:absolute;top:7px;right:7px;z-index:2;border:0;background:var(--shade);color:#fff;width:28px;height:28px;border-radius:50%;opacity:0;transition:opacity .12s;font-size:14px;line-height:28px;padding:0}
 .card:hover .heart,.heart.on{opacity:1}
+.addb{position:absolute;top:7px;right:41px;z-index:2;border:0;background:var(--shade);color:#fff;width:28px;height:28px;border-radius:50%;opacity:0;transition:opacity .12s;font-size:17px;line-height:27px;padding:0}
+.card:hover .addb{opacity:1}
 .heart.on{color:var(--heart)}
 .meta{padding:9px 11px 11px}
 .meta .t{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -116,6 +118,24 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
 #filters{display:none}
 #saver.on{border-color:var(--accent);color:var(--accent)}
 @media (max-width:900px){#filters{display:inline-block}aside{display:none;position:fixed;top:0;left:0;bottom:0;z-index:40;width:280px;box-shadow:0 0 40px rgba(0,0,0,.5)}body.drawer aside{display:block}.modal{flex-direction:column}.modal .side{width:auto;max-height:42%;padding-top:20px}.modal .stage{padding:56px 10px 10px}label.size{display:none}header{gap:8px}#q{min-width:140px}}
+.sheethead{display:none}
+#sheetShade{display:none}
+body.touch #filters{display:inline-block}
+body.touch .heart,body.touch .addb{opacity:.85}
+body.touch aside{display:block;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:80vh;z-index:60;border-right:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.5);transform:translateY(105%);transition:transform .25s ease;padding:0 14px calc(30px + env(safe-area-inset-bottom))}
+body.touch.drawer aside{transform:none}
+body.touch.drawer #sheetShade{display:block;position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.4)}
+body.touch .sheethead{display:flex;position:sticky;top:0;background:var(--panel);z-index:2;align-items:center;justify-content:space-between;padding:18px 2px 10px;margin:0 0 4px;border-bottom:1px solid var(--line)}
+body.touch .sheethead::before{content:"";position:absolute;top:7px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--line)}
+body.touch aside .nav button{min-height:44px}
+body.touch aside h3{padding:8px 0}
+body.touch .iconbtn,body.touch .tabs button,body.touch #q,body.touch select,body.touch .seg button{min-height:42px}
+body.touch .actions button{min-height:42px}
+body.touch .card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+body.touch .heart,body.touch .addb{width:36px;height:36px;line-height:36px}
+body.touch .addb{right:49px}
+body.touch .card:hover{transform:none}
+.card.pv{outline:2px solid var(--accent)}
 </style>
 </head>
 <body>
@@ -125,7 +145,7 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
   <div class="tabs" id="tabs">
     <button data-tab="designs" class="on">Designs</button>
     <button data-tab="apps">Apps</button>
-    <button data-tab="saved">Saved</button>
+    <button data-tab="boards">Boards</button>
   </div>
   <input id="q" type="search" placeholder="Search titles, descriptions, tags, creators…  ( / )">
   <div class="seg" id="typeSeg">
@@ -137,10 +157,11 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
   <div class="spacer"></div>
   <label class="size">Size <input id="size" type="range" min="160" max="460" step="20" value="260"></label>
   <button class="iconbtn" id="saver" title="Data saver: videos only load when you press play">Data saver: On</button>
+  <button class="iconbtn" id="link" title="Copy a link to exactly this view (filters, sort, open design)">🔗 Link</button>
   <button class="iconbtn" id="theme" title="Toggle light/dark">Light / Dark</button>
 </header>
 <div class="wrap">
-  <aside id="aside"></aside>
+  <aside id="aside"><div class="sheethead"><b id="sheetCount"></b><button class="iconbtn" id="sheetDone">Done</button></div><div id="asideBody"></div></aside><div id="sheetShade"></div>
   <main id="main">
     <div class="banner" id="banner"></div>
     <div id="view"></div>
@@ -154,6 +175,7 @@ main{flex:1;overflow:auto;padding:16px 20px 60px;min-width:0}
 
 <script src="data.js"></script>
 <script src="extra.js"></script>
+<script src="refboards.js"></script>
 <script>
 "use strict";
 if (!window.CATALOG) {
@@ -202,7 +224,13 @@ const tagList = Object.keys(tagCount).sort((a, b) => tagCount[b] - tagCount[a]);
 
 // ---------- state ----------
 const S = { tab: "designs", q: "", type: "all", sort: "new", section: "", cat: "", tags: [], platform: "", app: null, appQ: "", use: "", style: "", best: false };
-let saved = new Set(store.get("saved", []));
+const byId = Object.fromEntries(D.map(d => [d.id, d]));
+RefBoards.init({ app: "uicat", legacySaved: store.get("saved", []),
+  item: k => { const d = byId[k]; return d && { title: d.title, sub: [d.score ? "★ " + d.score : "", d.cat || d.section, d.creator].filter(Boolean).join(" · "), thumb: d.thumb, link: shareURL({ d: d.id }) }; },
+  open: (k, keys) => { list = keys.map(x => byId[x]).filter(Boolean); openDesign(list.indexOf(byId[k])); } });
+RefBoards.onNav = () => { renderAside(); syncURL(); };
+const saved = { has: id => RefBoards.isSaved(id) };
+if (RefBoards.isTouch) document.body.classList.add("touch");
 let list = [], shown = 0, seed = Math.random();
 const PAGE = 90;
 let missing = 0;
@@ -212,7 +240,15 @@ function drawSaver(){ const b=$("#saver"); b.textContent="Data saver: "+(saver?"
 
 // ---------- sidebar ----------
 function renderAside() {
-  const a = $("#aside");
+  const a = $("#asideBody");
+  if (S.tab === "boards") {
+    const bs = RefBoards.boards();
+    a.innerHTML = '<h3>Boards</h3><div class="nav"><button data-board="" class="' + (RefBoards.open ? "" : "on") + '">All boards<small>' + bs.length + '</small></button>' +
+      bs.map(b => `<button data-board="${b.id}" class="${RefBoards.open === b.id ? "on" : ""}">${esc(b.name)}<small>${b.items.length}</small></button>`).join("") +
+      '</div><p style="color:var(--muted);font-size:12px;margin:10px 8px">♥ on a design adds it to Saved. ＋ adds it to any board. Write a note on each item, then export the board as a contact sheet or send it to BoardCraft.</p>';
+    a.querySelectorAll("[data-board]").forEach(b => b.onclick = () => { RefBoards.open = b.dataset.board || null; renderAside(); render(); closeSheet(); });
+    return;
+  }
   if (S.tab === "apps") {
     const plat = { "": APPS.length, mobile: 0, web: 0 };
     for (const x of APPS) plat[x.platform] = (plat[x.platform] || 0) + 1;
@@ -266,7 +302,6 @@ function toggleTag(t) {
 function filterDesigns() {
   const words = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   let r = D.filter(d =>
-    (S.tab !== "saved" || saved.has(d.id)) &&
     (!S.section || d.section === S.section) &&
     (!S.cat || d.cat === S.cat) &&
     (S.type === "all" || (S.type === "video") === d.video) &&
@@ -320,7 +355,7 @@ function cardHTML(d) {
     <div class="thumb">${d.thumb ? `<img loading="lazy" src="${esc(d.thumb)}" alt="">` : ""}
       ${d.video ? `<span class="badge">▶ ${d.dur ? Math.round(d.dur) + "s" : "video"}</span>` : ""}
       ${d.score ? `<span class="star s${d.score}" title="Craft ${d.score}/5 · modern ${d.modern}/5${d.why ? " — " + esc(d.why) : ""}">★ ${d.score}</span>` : ""}
-      <button class="heart ${saved.has(d.id) ? "on" : ""}" title="Save">♥</button></div>
+      <button class="addb" title="Add to a board">＋</button><button class="heart ${saved.has(d.id) ? "on" : ""}" title="Save">♥</button></div>
     <div class="meta"><div class="t" title="${esc(d.title)}">${esc(d.title)}</div>
       <div class="s">${esc(d.cat || d.section)}${d.creator ? " · " + esc(d.creator) : ""}</div></div></div>`;
 }
@@ -344,6 +379,8 @@ function wireCards(g) {
     if (img) img.onerror = () => { img.remove(); th.classList.add("missing"); noteMissing(); };
     else th.classList.add("missing");
     c.querySelector(".heart").onclick = e => { e.stopPropagation(); toggleSave(d.id, e.currentTarget); };
+    c.querySelector(".addb").onclick = e => { e.stopPropagation(); RefBoards.picker(d.id, e.currentTarget); };
+    if (touch && d.video) RefBoards.longPress(c, () => previewCard(c, th, d));
     c.onclick = () => openDesign(list.indexOf(d));
     if (d.video && !touch) {
       let vid, t;
@@ -365,16 +402,33 @@ function noteMissing() {
   $("#banner").classList.add("show");
 }
 function toggleSave(id, btn) {
-  saved.has(id) ? saved.delete(id) : saved.add(id);
-  store.set("saved", [...saved]);
-  if (btn) btn.classList.toggle("on", saved.has(id));
+  const on = RefBoards.toggleSaved(id);
+  if (btn) btn.classList.toggle("on", on);
+  toast(on ? "Added to Saved" : "Removed from Saved");
+}
+const toast = t => { let e = $("#toast"); if (!e) { e = document.createElement("div"); e.id = "toast"; e.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);color:var(--ink);padding:9px 16px;border-radius:10px;z-index:150;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none"; document.body.appendChild(e); }
+  e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 1400); };
+// long-press a video card on a touch screen: play it muted inside the card (one at a time; tap still opens it)
+let prevVid = null;
+function stopPreview() { if (!prevVid) return; prevVid.ac.abort(); const v = prevVid.v; v.pause(); if (v.src.startsWith("blob:")) URL.revokeObjectURL(v.src); v.removeAttribute("src"); v.remove(); prevVid.c.classList.remove("pv"); prevVid = null; }
+async function previewCard(c, th, d) {
+  const same = prevVid?.c === c; stopPreview(); if (same) return;
+  const v = document.createElement("video"), ac = new AbortController();
+  Object.assign(v, { muted: true, loop: true, playsInline: true }); v.setAttribute("playsinline", "");
+  th.insertBefore(v, th.querySelector(".badge")); c.classList.add("pv"); prevVid = { v, c, ac };
+  try {   // fetched as a blob: the original host sends videos without a video type, which iPad Safari won't play directly
+    const r = await fetch(d.dir + d.file, { signal: ac.signal }); if (!r.ok) throw 0;
+    const blob = new Blob([await r.arrayBuffer()], { type: d.file.endsWith(".webm") ? "video/webm" : "video/mp4" });
+    if (prevVid?.v !== v) return;
+    v.src = URL.createObjectURL(blob); await v.play().catch(() => {});
+  } catch { if (prevVid?.v === v) stopPreview(); }
 }
 
 // ---------- design modal ----------
 let mIdx = -1, mMode = "design", mScreens = null, mApp = null;
 function openDesign(i) { mMode = "design"; mIdx = i; showModal(); }
 function showModal() {
-  vAbort?.abort();
+  vAbort?.abort(); stopPreview(); queueMicrotask(syncURL);
   const stage = $("#stage"), side = $("#side");
   stage.querySelectorAll("video").forEach(v => v.src.startsWith("blob:") && URL.revokeObjectURL(v.src));
   stage.querySelectorAll("video").forEach(v => v.pause());
@@ -397,7 +451,9 @@ function showModal() {
     side.innerHTML = `<h2>${esc(d.title)}</h2>
       <div class="crumb">${esc(d.section)}${d.cat ? " › " + esc(d.cat) : ""}</div>
       <div class="actions"><button id="msave" class="${saved.has(d.id) ? "on" : ""}">♥ ${saved.has(d.id) ? "Saved" : "Save"}</button>
+        <button id="mboard" title="Add to a board">＋ Board</button><button id="mlink" title="Copy a link that opens this design">🔗 Link</button>
         <button id="mcopy">Copy title</button></div>
+      ${RefBoards.noteOf(d.id) ? `<p style="border-left:3px solid var(--accent);padding-left:9px"><b>Your note:</b> ${esc(RefBoards.noteOf(d.id))}</p>` : ""}
       ${d.desc ? `<p>${esc(d.desc)}</p>` : ""}
       <div class="kv">
         ${d.creator ? `<div>Creator</div><div>${d.creatorUrl ? `<a href="${esc(d.creatorUrl)}" target="_blank" rel="noopener">${esc(d.creator)}</a>` : esc(d.creator)}</div>` : ""}
@@ -411,6 +467,8 @@ function showModal() {
       </div>
       <div class="tagchips">${d.tags.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
     $("#msave").onclick = e => { toggleSave(d.id); e.currentTarget.classList.toggle("on", saved.has(d.id)); e.currentTarget.textContent = "♥ " + (saved.has(d.id) ? "Saved" : "Save"); syncHearts(); };
+    $("#mboard").onclick = e => RefBoards.picker(d.id, e.currentTarget);
+    $("#mlink").onclick = () => shareLink(shareURL({ d: d.id }));
     $("#mcopy").onclick = e => { navigator.clipboard?.writeText(d.title); e.currentTarget.textContent = "Copied"; };
     side.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { closeModal(); S.tags = [b.dataset.t]; S.section = ""; S.cat = ""; S.q = ""; $("#q").value = ""; if (S.tab !== "designs") setTab("designs"); else { renderAside(); render(); } });
   } else {
@@ -437,12 +495,12 @@ async function playVideo(v, src, type, btn, gone) {
   } catch (e) { if (e?.name !== "AbortError" && v.isConnected) gone(); }
 }
 function step(k) { const n = mMode === "design" ? list.length : mScreens.length; mIdx = (mIdx + k + n) % n; showModal(); }
-function closeModal() { vAbort?.abort(); $("#stage").querySelectorAll("video").forEach(v => v.pause()); $("#stage").innerHTML = ""; $("#modal").classList.remove("show"); }
+function closeModal() { vAbort?.abort(); $("#stage").querySelectorAll("video").forEach(v => v.pause()); $("#stage").innerHTML = ""; $("#modal").classList.remove("show"); if (S.tab === "boards") render(); else syncHearts(); syncURL(); }
 function syncHearts() { document.querySelectorAll(".card[data-i]").forEach(c => c.querySelector(".heart")?.classList.toggle("on", saved.has(D[+c.dataset.i].id))); }
 $("#mclose").onclick = closeModal;
 $("#filters").onclick = e => { e.stopPropagation(); document.body.classList.toggle("drawer"); };
 $("#main").addEventListener("click", () => document.body.classList.remove("drawer"));
-$("#aside").addEventListener("click", e => { if (e.target.closest("[data-sec],[data-plat]") && innerWidth <= 900) document.body.classList.remove("drawer"); });
+$("#aside").addEventListener("click", e => { if (e.target.closest("[data-sec],[data-plat]") && innerWidth <= 900 && !RefBoards.isTouch) document.body.classList.remove("drawer"); });
 $("#saver").onclick = () => { saver = !saver; store.set("saver", saver); drawSaver(); };
 $("#modal").onclick = e => { if (e.target.id === "modal" || e.target.id === "stage") closeModal(); };
 
@@ -488,7 +546,7 @@ async function renderApp() {
       <span class="pill">${a.platform === "web" ? "Web" : "Mobile"}</span><span class="pill">${screens.length} screens</span>
       <input id="appQ" type="search" placeholder="Search screen captions (e.g. checkout, login)…" style="flex:1;max-width:380px" value="${esc(S.appQ)}"></div>
     <div id="scount" class="status"></div><div class="grid screens ${a.platform === "web" ? "web" : "mobile"}" id="grid"></div><div id="sentinel"></div>`;
-  $("#back").onclick = () => history.back();
+  $("#back").onclick = () => { if (history.state?.app) history.back(); else { S.app = null; render(); } };
   const draw = () => {
     const words = S.appQ.toLowerCase().split(/\s+/).filter(Boolean);
     const idxs = screens.map((s, i) => i).filter(i => words.every(w => screens[i][1].toLowerCase().includes(w)));
@@ -520,11 +578,85 @@ window.onpopstate = () => { if (S.app) { S.app = null; render(); } };
 function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
   const apps = S.tab === "apps";
-  $("#typeSeg").style.display = $("#sort").style.display = apps ? "none" : "";
+  const boards = S.tab === "boards";
+  $("#typeSeg").style.display = $("#sort").style.display = apps || boards ? "none" : "";
+  $("#q").style.display = boards ? "none" : "";
   $("#q").placeholder = apps ? "Search apps by name or topic…" : "Search titles, descriptions, tags, creators…  ( / )";
-  apps ? renderApps() : renderDesigns();
+  apps ? renderApps() : boards ? RefBoards.render($("#view")) : renderDesigns();
+  const nf = [S.section, S.use, S.style, S.best].filter(Boolean).length + S.tags.length + (S.platform ? 1 : 0);
+  $("#filters").textContent = "☰ Filters" + (nf ? " · " + nf : "");
+  $("#sheetCount").textContent = S.tab === "designs" ? list.length.toLocaleString() + " designs" : apps ? "Apps" : "Boards";
+  syncURL();
   store.set("view", { tab: S.tab, type: S.type, sort: S.sort, size: $("#size").value });
 }
+// ---------- links: the view lives in the address (#use=…&style=…&sort=best&d=<id>) ----------
+function stateParams() {
+  const p = new URLSearchParams();
+  if (S.tab !== "designs") p.set("tab", S.tab);
+  if (S.tab === "boards") { if (RefBoards.open) p.set("board", RefBoards.open); }
+  else if (S.tab === "apps") { if (S.platform) p.set("plat", S.platform); if (S.app) p.set("app", S.app.id); else if (S.q) p.set("q", S.q); }
+  else {
+    if (S.q) p.set("q", S.q);
+    if (S.type !== "all") p.set("type", S.type);
+    if (S.sort !== "new") p.set("sort", S.sort);
+    if (S.use) p.set("use", S.use);
+    if (S.style) p.set("style", S.style);
+    if (S.best) p.set("best", "1");
+    if (S.section) p.set("sec", S.section);
+    if (S.cat) p.set("cat", S.cat);
+    for (const t of S.tags) p.append("tag", t);
+  }
+  if ($("#modal")?.classList.contains("show") && mMode === "design" && list[mIdx]) p.set("d", list[mIdx].id);
+  return p;
+}
+function syncURL() {
+  const s = stateParams().toString();
+  if (location.hash.slice(1) !== s) history.replaceState(history.state, "", s ? "#" + s : location.pathname + location.search);
+}
+function shareURL(extra) { return location.origin + location.pathname + "#" + (extra ? new URLSearchParams(Object.entries(extra)) : stateParams()).toString(); }
+function shareLink(url) {
+  if (RefBoards.isTouch && navigator.share) navigator.share({ title: document.title, url }).catch(() => {});
+  else (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => toast("Link copied — it opens this exact view"), () => prompt("Copy this link:", url));
+}
+function openById(id) {
+  if (!byId[id]) return;
+  list = filterDesigns(); let i = list.indexOf(byId[id]);
+  if (i < 0) { list = [byId[id], ...list]; i = 0; }
+  openDesign(i);
+}
+function applyURL() {
+  if (!location.hash.slice(1)) return false;
+  const p = new URLSearchParams(location.hash.slice(1));
+  const tab = p.get("tab") || "designs";
+  S.tab = ["designs", "apps", "boards"].includes(tab) ? tab : "designs";
+  S.q = p.get("q") || ""; $("#q").value = S.q;
+  S.type = ["video", "image"].includes(p.get("type")) ? p.get("type") : "all";
+  document.querySelectorAll("#typeSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === S.type));
+  S.sort = p.get("sort") || "new"; $("#sort").value = S.sort; if ($("#sort").value !== S.sort) { S.sort = "new"; $("#sort").value = "new"; }
+  S.use = EX.uses.includes(p.get("use")) ? p.get("use") : "";
+  S.style = EX.styles.includes(p.get("style")) ? p.get("style") : "";
+  S.best = p.get("best") === "1";
+  S.section = sectionTree[p.get("sec")] ? p.get("sec") : "";
+  S.cat = S.section && sectionTree[S.section].cats[p.get("cat")] ? p.get("cat") : "";
+  S.tags = p.getAll("tag").filter(t => tagCount[t]);
+  S.platform = ["mobile", "web"].includes(p.get("plat")) ? p.get("plat") : "";
+  S.app = S.tab === "apps" ? APPS.find(a => a.id === p.get("app")) || null : null;
+  RefBoards.open = S.tab === "boards" && RefBoards.find(p.get("board")) ? p.get("board") : null;
+  if ($("#modal").classList.contains("show")) closeModal();
+  renderAside(); render();
+  if (p.get("d")) openById(p.get("d"));
+  return true;
+}
+addEventListener("hashchange", () => { if (location.hash.slice(1) !== stateParams().toString()) applyURL(); });
+function closeSheet() { document.body.classList.remove("drawer"); }
+$("#sheetDone").onclick = closeSheet;
+$("#sheetShade").onclick = closeSheet;
+RefBoards.swipe($(".sheethead"), { down: closeSheet });
+$("#link").onclick = () => shareLink(shareURL());
+RefBoards.swipe($("#stage"), { left: () => step(1), right: () => step(-1), down: closeModal });
+RefBoards.swipe($("#side"), { left: () => step(1), right: () => step(-1) });
+addEventListener("refboards-change", () => { if (S.tab === "boards") renderAside(); syncHearts(); });
+
 const tabQ = {};
 function setTab(t) { tabQ[S.tab] = S.q; S.tab = t; S.q = tabQ[t] || ""; $("#q").value = S.q; S.app = null; renderAside(); render(); }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
@@ -549,7 +681,7 @@ document.addEventListener("keydown", e => {
 if (store.get("light", false)) document.body.classList.add("light");
 const pv = store.get("view", null);
 if (pv) {
-  S.tab = pv.tab === "apps" || pv.tab === "saved" ? pv.tab : "designs";
+  S.tab = pv.tab === "saved" ? "boards" : pv.tab === "apps" || pv.tab === "boards" ? pv.tab : "designs";
   S.type = pv.type || "all"; S.sort = pv.sort === "rand" ? "new" : (pv.sort || "new");
   $("#sort").value = S.sort;
   document.querySelectorAll("#typeSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === S.type));
@@ -558,7 +690,8 @@ if (pv) {
 $("#sort").value = S.sort;
 drawSaver();
 if (ONLINE) document.documentElement.style.setProperty("--miss", '"Could not load"');
-renderAside(); render();
+// a link (#use=…&style=…&d=<id>) opens exactly that view; otherwise the last one
+if (!applyURL()) { renderAside(); render(); }
 </script>
 </body>
 </html>
