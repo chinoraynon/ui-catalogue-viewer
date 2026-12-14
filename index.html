@@ -226,6 +226,12 @@ const tagList = Object.keys(tagCount).sort((a, b) => tagCount[b] - tagCount[a]);
 const S = { tab: "designs", q: "", type: "all", sort: "new", section: "", cat: "", tags: [], platform: "", app: null, appQ: "", use: "", style: "", best: false };
 const byId = Object.fromEntries(D.map(d => [d.id, d]));
 RefBoards.init({ app: "uicat", legacySaved: store.get("saved", []),
+  guess: k => { const d = byId[k]; if (!d) return "Mood"; const u = d.uses;
+    if (u.includes("Logos & brand identity") || d.styles.includes("Bold type")) return "Typography";
+    if (u.some(x => ["Landing pages & websites", "App screens", "Dashboards & data", "UI components", "App store screenshots", "Presentations & decks"].includes(x))) return "Layout & UI";
+    if (u.some(x => ["Motion graphics & titles", "Launch & promo videos"].includes(x))) return "Motion & timing";
+    if (d.styles.includes("3D") || d.styles.includes("Tactile & skeuomorphic")) return "Materials & texture";
+    return "Mood"; },
   item: k => { const d = byId[k]; return d && { title: d.title, sub: [d.score ? "★ " + d.score : "", d.cat || d.section, d.creator].filter(Boolean).join(" · "), thumb: d.thumb, link: shareURL({ d: d.id }) }; },
   open: (k, keys) => { list = keys.map(x => byId[x]).filter(Boolean); openDesign(list.indexOf(byId[k])); } });
 RefBoards.onNav = () => { renderAside(); syncURL(); };

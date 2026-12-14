@@ -16,7 +16,7 @@
   "use strict";
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  let O, KEY, boards = [], openBoard = null, host = null;
+  let O, KEY, boards = [], openBoard = null, host = null, unticked = new Set();
 
   const css = `
 .rb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
@@ -53,6 +53,12 @@
 .rb-dlg h3{margin:0 0 8px}.rb-dlg p{color:var(--muted);font-size:13px;margin:0 0 10px}
 .rb-dlg input{width:100%;margin-bottom:8px}
 .rb-dlg .rb-row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+.rb-tk{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);border-radius:7px;padding:4px 5px;line-height:0;cursor:pointer}
+.rb-tk input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.rb-for{display:flex;align-items:center;gap:8px;margin:8px 10px 0;font-size:12px;color:var(--muted)}
+.rb-for input{flex:1;min-width:0;font-size:13px;padding:5px 8px}
+.rb-link{border:0;background:none;color:var(--accent);padding:0;text-decoration:underline;font-size:13px}
+.rb-dlg select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 .rb-prog{font-size:13px;color:var(--muted);margin-top:8px}
 `;
 
@@ -130,15 +136,19 @@
   function drawBoard() {
     const b = boards.find(x => x.id === openBoard); if (!b) return drawList();
     const items = b.items.map(i => ({ i, d: O.item(i.k) })).filter(x => x.d);
-    host.innerHTML = `<div class="rb-head"><button class="rb-btn" id="rbBack">← Boards</button><h2 id="rbName" title="Rename">${esc(b.name)}</h2><span style="color:var(--muted)">${items.length} items</span><span class="sp"></span>
+    if (unticked.board !== b.id) { unticked = new Set(); unticked.board = b.id; }
+    const picked = () => items.filter(x => !unticked.has(x.i.k));
+    host.innerHTML = `<div class="rb-head"><button class="rb-btn" id="rbBack">← Boards</button><h2 id="rbName" title="Rename">${esc(b.name)}</h2><span style="color:var(--muted)">${items.length} items</span>${items.length ? `<span style="color:var(--muted);font-size:13px">· select <button class="rb-link" id="rbAll">all</button> / <button class="rb-link" id="rbNone">none</button></span>` : ""}<span class="sp"></span>
       <button class="rb-btn" id="rbSheet" ${items.length ? "" : "disabled"}>⤓ Contact sheet</button>
       <button class="rb-btn" id="rbMd" ${items.length ? "" : "disabled"}>Copy list</button>
       <button class="rb-btn primary" id="rbBC" ${items.length ? "" : "disabled"}>Send to BoardCraft</button>
       ${b.saved ? "" : '<button class="rb-btn danger" id="rbDel">Delete board</button>'}</div>
       ${items.length ? `<div class="rb-items">${items.map(({ i, d }) => `<div class="rb-it" data-k="${esc(i.k)}">
-        <div class="rb-th" data-go="${esc(i.k)}"><img loading="lazy" src="${esc(d.thumb)}" alt=""><button class="rb-x" data-rm="${esc(i.k)}" title="Remove from board">✕</button></div>
+        <div class="rb-th" data-go="${esc(i.k)}"><img loading="lazy" src="${esc(d.thumb)}" alt=""><label class="rb-tk" title="Include when sending or exporting"><input type="checkbox" data-tick="${esc(i.k)}" ${unticked.has(i.k) ? "" : "checked"}></label><button class="rb-x" data-rm="${esc(i.k)}" title="Remove from board">✕</button></div>
         <div class="rb-t" title="${esc(d.title)}">${esc(d.title)}</div><div class="rb-s">${esc(d.sub || "")}</div>
-        <textarea data-note="${esc(i.k)}" placeholder="Note — what to take from it…">${esc(i.note)}</textarea></div>`).join("")}</div>`
+        <div class="rb-for"><span>For</span><input list="rbSecs" data-sec="${esc(i.k)}" value="${esc(secOf(i))}" title="Which section of the BoardCraft board this goes in. Pick one or type your own."></div>
+        <textarea data-note="${esc(i.k)}" placeholder="Note — what to take from it…">${esc(i.note)}</textarea></div>`).join("")}</div>
+        <datalist id="rbSecs">${SECTIONS.map(x => `<option value="${esc(x)}">`).join("")}</datalist>`
         : `<div style="color:var(--muted);text-align:center;padding:60px 20px">This board is empty. Open any item and press <b>＋ Board</b>, or ♥ to add it to Saved.</div>`}`;
     host.querySelector("#rbBack").onclick = () => { openBoard = null; API.onNav?.(); drawList(); };
     host.querySelector("#rbName").onclick = () => ask("Rename board", "", b.name, v => { b.name = v; save(); drawBoard(); });
@@ -146,12 +156,18 @@
     host.querySelectorAll("[data-go]").forEach(e => e.onclick = ev => { if (ev.target.closest("[data-rm]")) return; O.open(e.dataset.go, items.map(x => x.i.k)); });
     host.querySelectorAll("[data-rm]").forEach(e => e.onclick = ev => { ev.stopPropagation(); remove(b, e.dataset.rm); save(); drawBoard(); });
     host.querySelectorAll("[data-note]").forEach(t => { let tm; t.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { const it = b.items.find(i => i.k === t.dataset.note); if (it) { it.note = t.value; b.updated = Date.now(); save(); } }, 300); }; });
-    host.querySelector("#rbSheet")?.addEventListener("click", () => contactSheet(b, items));
+    host.querySelector("#rbSheet")?.addEventListener("click", () => picked().length && contactSheet(b, picked()));
+    host.querySelectorAll("[data-tick]").forEach(c => c.onchange = () => { c.checked ? unticked.delete(c.dataset.tick) : unticked.add(c.dataset.tick); label(); });
+    host.querySelectorAll("[data-sec]").forEach(t => t.onchange = () => { const it = b.items.find(i => i.k === t.dataset.sec); if (it) { it.sec = t.value.trim(); b.updated = Date.now(); save(); } });
+    host.querySelector("#rbAll")?.addEventListener("click", () => { unticked = new Set(); unticked.board = b.id; drawBoard(); });
+    host.querySelector("#rbNone")?.addEventListener("click", () => { unticked = new Set(items.map(x => x.i.k)); unticked.board = b.id; drawBoard(); });
+    const label = () => { const n = picked().length, all = n === items.length; const bc = host.querySelector("#rbBC"); if (bc) { bc.textContent = all ? "Send to BoardCraft" : `Send ${n} to BoardCraft`; bc.disabled = !n; } };
+    label();
     host.querySelector("#rbMd")?.addEventListener("click", () => {
-      const md = `# ${b.name}\n\n` + items.map(({ i, d }) => `- **${d.title}**${d.sub ? " — " + d.sub : ""}${i.note ? "\n  Note: " + i.note : ""}\n  ${d.link}`).join("\n");
+      const md = `# ${b.name}\n\n` + picked().map(({ i, d }) => `- **${d.title}**${d.sub ? " — " + d.sub : ""}${i.note ? "\n  Note: " + i.note : ""}\n  ${d.link}`).join("\n");
       (navigator.clipboard?.writeText(md) || Promise.reject()).then(() => flash("#rbMd", "Copied ✓"), () => prompt("Copy this:", md));
     });
-    host.querySelector("#rbBC")?.addEventListener("click", () => sendToBoardCraft(b, items));
+    host.querySelector("#rbBC")?.addEventListener("click", () => picked().length && sendToBoardCraft(b, picked()));
   }
 
   function flash(sel, txt) { const e = host.querySelector(sel); if (!e) return; const o = e.textContent; e.textContent = txt; setTimeout(() => e.textContent = o, 1500); }
@@ -230,13 +246,71 @@
   }
   const b64 = text => { const bytes = new TextEncoder().encode(text); let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
+  const SECTIONS = ["Mood", "Lighting", "Colour", "Camera & composition", "Motion & timing", "Materials & texture", "Typography", "Layout & UI", "Characters", "Props & set", "Other"];
+  const TINTS = ["#303b4b", "#f4511c", "#1465ff", "#3db86a", "#a456e6", "#ea4aa5"];
+  const secOf = i => (i.sec || O.guess?.(i.k) || "Mood").trim() || "Mood";
+  const norm = t => String(t || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim().toLowerCase();
+
+  // Lays new references out on a BoardCraft board, one section per purpose ("Mood", "Lighting", …).
+  // A section is a heading card; its pictures sit under it in 3 columns. An existing heading with the same
+  // name is reused and new pictures go below what is already there; a new section goes to the right of
+  // everything on the board, so nothing the owner arranged is moved or covered.
+  const W = 360, GAP = 36, COLS = 3, SECW = COLS * W + (COLS - 1) * GAP;
+  const cardH = c => c.type === "image" ? (c.h || 200) + 44 : c.type === "note" ? (c.h || 130) : c.type === "label" ? 40 : (c.h || 150);
+  function placeInto(board, entries) {   // entries: [{sec, key, title, info, noted, img}] → adds cards, returns {added, skipped, sections}
+    const cards = board.cards;
+    let z = cards.reduce((m, c) => Math.max(m, c.z || 0), 0) + 1;
+    const have = new Set(cards.map(c => c.name).filter(Boolean));
+    const out = { added: 0, skipped: 0, sections: {} };
+    const bySec = {};
+    for (const e of entries) {
+      if (have.has("ref:" + e.key)) { out.skipped++; continue; }
+      (bySec[e.sec] ||= []).push(e);
+    }
+    for (const [sec, list] of Object.entries(bySec)) {
+      let label = cards.find(c => c.type === "label" && norm(c.text) === norm(sec));
+      if (!label) {
+        const right = cards.length ? Math.max(...cards.map(c => c.x + (c.w || 0))) + 160 : 0;
+        const top = cards.length ? Math.min(...cards.map(c => c.y)) : 0;
+        const n = cards.filter(c => c.type === "label" && /^Section: /.test(c.name || "")).length;
+        label = { id: uid(), type: "label", x: right, y: top, w: SECW, z: z++, text: sec, color: TINTS[n % TINTS.length], name: "Section: " + sec };
+        cards.push(label);
+      }
+      const bandW = Math.max(label.w || 0, SECW), x0 = label.x;
+      const nextLabel = Math.min(Infinity, ...cards.filter(c => c !== label && c.type === "label" && c.y > label.y && c.x < x0 + bandW && c.x + (c.w || 0) > x0).map(c => c.y));
+      const members = cards.filter(c => c !== label && c.y > label.y && c.y < nextLabel && c.x < x0 + bandW && c.x + (c.w || 0) > x0);
+      const bottoms = [0, 1, 2].map(i => {
+        const cx = x0 + i * (W + GAP);
+        const over = members.filter(m => m.x < cx + W && m.x + (m.w || 0) > cx);
+        return over.length ? Math.max(...over.map(m => m.y + cardH(m))) : label.y + 60 - GAP;
+      });
+      for (const e of list) {
+        const col = bottoms.indexOf(Math.min(...bottoms)), x = x0 + col * (W + GAP), y = bottoms[col] + GAP, group = uid();
+        let bottom = y;
+        if (e.img) {
+          const h = Math.round(W * e.img.h / e.img.w);
+          cards.push({ id: uid(), type: "image", x, y, w: W, h, z: z++, src: e.img.url, caption: e.title, strokes: [], name: "ref:" + e.key, group });
+          bottom = y + h + 44;
+        } else {
+          cards.push({ id: uid(), type: "label", x, y, w: W, z: z++, text: e.title, color: "#303b4b", name: "ref:" + e.key, group });
+          bottom = y + 50;
+        }
+        const nh = e.noted ? 130 : 95;
+        cards.push({ id: uid(), type: "note", x, y: bottom, w: W, h: nh, z: z++, text: e.info, color: e.noted ? "#fff3bf" : "#eef1f5", name: "ref-note:" + e.key, group });
+        bottoms[col] = bottom + nh;
+        out.added++; out.sections[sec] = (out.sections[sec] || 0) + 1;
+      }
+    }
+    return out;
+  }
+
   function sendToBoardCraft(b, items) {
     const cfg = bcCfg();
     if (!cfg) {
       const d = document.createElement("div"); d.className = "rb-dlg";
-      d.innerHTML = `<div><h3>Connect BoardCraft</h3><p>Boards are sent through BoardCraft's GitHub sync. Use the same repository and token as in BoardCraft's <b>Sync settings</b> (the token needs <i>Contents: Read and write</i>). They're kept only in this browser.</p>
+      d.innerHTML = `<div><h3>Connect BoardCraft</h3><p>References are sent through BoardCraft's GitHub sync. Use the same repository and token as in BoardCraft's <b>Sync settings</b> (the token needs <i>Contents: Read and write</i>). They're kept only in this browser.</p>
         <input id="rbRepo" placeholder="your-name/boardcraft-boards" value="chinoraynon/boardcraft-boards"><input id="rbTok" type="password" placeholder="GitHub token (github_pat_…)">
-        <div class="rb-row"><button class="rb-btn" data-c>Cancel</button><button class="rb-btn primary" data-ok>Save and send</button></div></div>`;
+        <div class="rb-row"><button class="rb-btn" data-c>Cancel</button><button class="rb-btn primary" data-ok>Save and continue</button></div></div>`;
       document.body.appendChild(d);
       d.querySelector("[data-c]").onclick = () => d.remove();
       d.querySelector("[data-ok]").onclick = () => {
@@ -246,50 +320,84 @@
       };
       return;
     }
+    const counts = {}; for (const { i } of items) counts[secOf(i)] = (counts[secOf(i)] || 0) + 1;
     const d = document.createElement("div"); d.className = "rb-dlg";
-    d.innerHTML = `<div><h3>Send “${esc(b.name)}” to BoardCraft</h3><p>Makes a new moodboard project with ${items.length} pictures, their titles, your notes and links. It appears in BoardCraft (PC and iPad) at its next sync.</p><div class="rb-prog" id="rbProg"></div>
-      <div class="rb-row"><button class="rb-btn" data-c>Cancel</button><button class="rb-btn primary" data-ok>Send</button></div></div>`;
+    d.innerHTML = `<div><h3>Send ${items.length} reference${items.length === 1 ? "" : "s"} to BoardCraft</h3>
+      <p>Into sections: ${Object.entries(counts).map(([s, n]) => `<b>${esc(s)}</b> ${n}`).join(" · ")}</p>
+      <label style="font-size:13px;color:var(--muted)">Project</label>
+      <select id="rbProj" style="width:100%;margin:4px 0 8px"><option value="">Loading your BoardCraft projects…</option></select>
+      <input id="rbNewName" value="${esc(b.name)}" placeholder="New project name" maxlength="60">
+      <p id="rbHint" style="margin:2px 0 0">Each section becomes a heading on the board with its pictures under it. References already on that board are skipped.</p>
+      <div class="rb-prog" id="rbProg"></div>
+      <div class="rb-row"><button class="rb-btn" data-c>Cancel</button><button class="rb-btn primary" data-ok disabled>Send</button></div></div>`;
     document.body.appendChild(d);
     const prog = t => d.querySelector("#rbProg").textContent = t;
+    const sel = d.querySelector("#rbProj"), nn = d.querySelector("#rbNewName"), okb = d.querySelector("[data-ok]");
     d.querySelector("[data-c]").onclick = () => d.remove();
-    d.querySelector("[data-ok]").onclick = async () => {
-      const okb = d.querySelector("[data-ok]"); okb.disabled = true;
+    let tree = {}, branch = "main";
+    (async () => {
       try {
-        const COLS = 4, W = 420, GAP = 40, cards = [];
-        const id = uid(), now = Date.now();
-        cards.push({ id: uid(), type: "label", x: 0, y: -110, w: 900, z: 1, text: b.name, color: "#303b4b" });
-        let colY = Array(COLS).fill(0), cover;
+        const repo = await gh(cfg, "GET", ""); branch = repo.default_branch || "main";
+        let t;
+        try { t = await gh(cfg, "GET", `/git/trees/${encodeURIComponent(branch)}?recursive=1`); } catch (e) { t = { tree: [] }; }
+        for (const f of t.tree) { const m = f.type === "blob" && f.path.match(/^boards\/([\w-]{3,64})\.(project|board)\.json$/); if (m) (tree[m[1]] ||= {})[m[2]] = f.sha; }
+        const ids = Object.keys(tree).filter(id => tree[id].project && tree[id].board);
+        const projs = (await Promise.all(ids.map(id => blob(cfg, tree[id].project).then(p => ({ ...p, id }), () => null)))).filter(Boolean).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+        sel.innerHTML = `<option value="">＋ New project…</option>` + projs.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.count ? " · " + p.count + " cards" : ""}</option>`).join("");
+        const same = projs.find(p => norm(p.name) === norm(b.name)); if (same) sel.value = same.id;
+        const upd = () => { nn.style.display = sel.value ? "none" : ""; };
+        sel.onchange = upd; upd(); okb.disabled = false;
+      } catch (e) {
+        sel.innerHTML = `<option value="">＋ New project…</option>`; okb.disabled = false;
+        prog("Couldn't list your projects (" + e.message + "). You can still send to a new project.");
+        if (/token|not found/i.test(e.message)) localStorage.removeItem("refboards.bc");
+      }
+    })();
+    okb.onclick = async () => {
+      okb.disabled = true; sel.disabled = true;
+      try {
+        const entries = [];
         for (let j = 0; j < items.length; j++) {
           prog(`Preparing picture ${j + 1} of ${items.length}…`);
           const { i, d: it } = items[j];
-          let img; try { img = await toJpeg(it.thumb, 1000); } catch { img = null; }
-          const col = colY.indexOf(Math.min(...colY));
-          const h = img ? Math.round(W * img.h / img.w) : 240;
-          const x = col * (W + GAP);
+          let img = null; try { img = await toJpeg(it.thumb, 1000); } catch {}
           const info = [it.sub && `<b>${esc(it.sub)}</b>`, i.note && "✎ " + esc(i.note), `<span style="font-size:11px">${esc(it.link)}</span>`].filter(Boolean).join("<br>");
-          if (img) { cards.push({ id: uid(), type: "image", x, y: colY[col], w: W, h, z: 2 * j + 2, src: img.url, caption: it.title, strokes: [] }); if (!cover) cover = (await toJpeg(img.url, 360)).url; }
-          else cards.push({ id: uid(), type: "label", x, y: colY[col], w: W, z: 2 * j + 2, text: it.title, color: "#303b4b" });
-          const top = colY[col] + (img ? h + 44 : 50);
-          cards.push({ id: uid(), type: "note", x, y: top, w: W, z: 2 * j + 3, text: info, color: i.note ? "#fff3bf" : "#eef1f5" });
-          colY[col] = top + (i.note ? 130 : 95) + GAP;
+          entries.push({ sec: secOf(i), key: O.app + ":" + i.k, title: it.title, info, noted: !!i.note, img });
         }
-        const board = { id, cards, strokes: [], view: { x: 80, y: 160, z: 0.6 }, chat: [], rev: 1 };
-        const project = { id, name: b.name, color: "#3d74e8", kind: "moodboard", created: now, updated: now, count: cards.length, ...(cover ? { cover } : {}) };
-        prog("Checking the repository…");
-        const repo = await gh(cfg, "GET", "");
-        const branch = repo.default_branch || "main";
-        prog("Uploading the board…");
-        await gh(cfg, "PUT", `/contents/boards/${id}.board.json`, { message: `Add “${b.name}” from ${O.app === "cpp3d" ? "C++ 3D Styles" : "UI Catalogue"} viewer`, content: b64(JSON.stringify(board)), branch });
-        await gh(cfg, "PUT", `/contents/boards/${id}.project.json`, { message: `Add “${b.name}” from viewer`, content: b64(JSON.stringify(project, null, 1)), branch });
-        prog(`Sent ✓ — open BoardCraft and it will appear as “${b.name}” after its next sync.`);
+        const now = Date.now();
+        let id = sel.value, board, project, shaB, shaP;
+        if (id) {
+          prog("Reading the board from GitHub…");
+          board = await blob(cfg, tree[id].board); project = await blob(cfg, tree[id].project);
+          shaB = tree[id].board; shaP = tree[id].project;
+        } else {
+          id = uid();
+          board = { id, cards: [], strokes: [], view: { x: 80, y: 120, z: 0.5 }, chat: [] };
+          project = { id, name: nn.value.trim() || b.name, color: "#3d74e8", kind: "moodboard", created: now };
+        }
+        board.cards ||= [];
+        const r = placeInto(board, entries);
+        if (!r.added) { prog(`Nothing new: all ${r.skipped} reference${r.skipped === 1 ? " is" : "s are"} already on “${project.name}”.`); okb.textContent = "Close"; okb.disabled = false; okb.onclick = () => d.remove(); return; }
+        board.rev = (board.rev || 0) + 1;
+        const firstPic = board.cards.find(c => c.type === "image" && c.src);
+        if (!project.cover && firstPic) { try { project.cover = (await toJpeg(firstPic.src, 360)).url; } catch {} }
+        Object.assign(project, { id, updated: now, count: board.cards.length });
+        prog("Uploading…");
+        const msg = `${shaB ? "Add references to" : "Add"} “${project.name}” from ${O.app === "cpp3d" ? "C++ 3D Styles" : "UI Catalogue"} viewer`;
+        await gh(cfg, "PUT", `/contents/boards/${id}.board.json`, { message: msg, content: b64(JSON.stringify(board)), branch, ...(shaB ? { sha: shaB } : {}) });
+        await gh(cfg, "PUT", `/contents/boards/${id}.project.json`, { message: msg, content: b64(JSON.stringify(project, null, 1)), branch, ...(shaP ? { sha: shaP } : {}) });
+        prog(`Sent ✓ ${r.added} to “${project.name}” (${Object.entries(r.sections).map(([s, n]) => s + " " + n).join(", ")})${r.skipped ? `, ${r.skipped} already there` : ""}. BoardCraft shows it at its next sync (within a minute while it's open).`);
         okb.textContent = "Done"; okb.disabled = false; okb.onclick = () => d.remove(); d.querySelector("[data-c]").remove();
       } catch (e) {
-        prog("Couldn't send: " + e.message);
+        prog("Couldn't send: " + (/sha|409|does not match/i.test(e.message) ? "the board changed on GitHub while sending. Try again." : e.message));
         if (/token|not found/i.test(e.message)) localStorage.removeItem("refboards.bc");
-        okb.disabled = false;
+        okb.disabled = false; sel.disabled = false;
       }
     };
   }
+  const blob = async (cfg, sha) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob((await gh(cfg, "GET", `/git/blobs/${sha}`)).content.replace(/\s/g, "")), c => c.charCodeAt(0))));
+  API._placeInto = placeInto;   // for tests
+
 
   /* ---------- touch helpers (shared by both viewers) ---------- */
   // swipe(el, {left, right, down}) — horizontal swipes go to left/right, a downward swipe to down.
